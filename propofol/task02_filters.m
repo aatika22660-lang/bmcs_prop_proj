@@ -39,16 +39,25 @@ pa_savefig_png(figDir, 2, 1, 'raw EEG and its spectrum');
 
 %% 2.2 HIGH PASS FILTER (0.5 Hz) - removes baseline wander
 fpH = fHigh;                    % pass band edge, Hz
-fsH = fHigh/2;                  % stop band edge, Hz
-rp  = 0.1;                      % pass band ripple, dB
-As  = 50;                       % stop band attenuation, dB
-wpH = fpH/(Fs/2);
-wsH = fsH/(Fs/2);
-[nH,wnH] = buttord(wpH,wsH,rp,As);
-[b_hp,a_hp] = butter(nH,wnH,'high');
+wpH = fpH/(Fs/2)                % normalised corner: 0.5 Hz at 128 Hz = 0.0078
+
+% WHY THIS DOES NOT USE buttord, AND WHY IT IS NOT num/den
+% Lab 07 designs with buttord(wp,ws,rp,As) and then butter, and that works
+% there because its filters sit at a normalised frequency of about 0.4. Ours
+% sits at 0.0078, right next to DC, and two things go wrong:
+%   1. buttord with Lab 07's specs (rp 0.1, As 50) asks for order 12 here
+%   2. a Butterworth of any real order that close to DC, written as num and
+%      den, has all its poles bunched at z = 1. MATLAB warns "matrix is close
+%      to singular, RCOND = 1.9e-16" and filtfilt returns NaN
+% So the order is fixed low, and the filter is carried in second-order
+% sections, which is the standard way to filter near DC. It is still a
+% Butterworth and still a high-pass at 0.5 Hz. Only the arithmetic changes.
+nH = 2;
+[zH,pH,kH]   = butter(nH, wpH, 'high');
+[sos_hp,g_hp] = zp2sos(zH,pH,kH);
 nH
 figure;
-freqz(b_hp,a_hp,500,Fs);
+freqz(sos_hp, 512, Fs);
 title('Frequency Response of the High Pass Butterworth Filter');
 pa_savefig_png(figDir, 2, 2, 'high pass response');
 
@@ -57,13 +66,14 @@ pa_savefig_png(figDir, 2, 2, 'high pass response');
 if fMains + notchBW/2 < Fs/2
     f1 = (fMains - notchBW/2)/(Fs/2);
     f2 = (fMains + notchBW/2)/(Fs/2);
-    [b_nt,a_nt] = butter(2,[f1 f2],'stop');
+    [zN,pN,kN]    = butter(2,[f1 f2],'stop');
+    [sos_nt,g_nt] = zp2sos(zN,pN,kN);
     figure;
-    freqz(b_nt,a_nt,500,Fs);
+    freqz(sos_nt, 512, Fs);
     title('Frequency Response of the Notch Filter');
     pa_savefig_png(figDir, 2, 3, 'notch response');
 else
-    b_nt = 1; a_nt = 1;
+    sos_nt = [1 0 0 1 0 0]; g_nt = 1;      % pass everything through unchanged
     disp(['Mains at ', num2str(fMains), ' Hz is above Nyquist (', ...
           num2str(Fs/2), ' Hz). Nothing to notch out.'])
 end
@@ -71,19 +81,29 @@ end
 %% 2.4 BAND PASS FILTER (0.5-45 Hz) - keeps the EEG bands we work on
 fpB = [fHigh min(fBandHigh, 0.95*Fs/2)];
 wpB = fpB/(Fs/2);
-[b_bp,a_bp] = butter(filtOrder,wpB,'bandpass');
+% Second-order sections again: this band-pass has its lower edge at the same
+% 0.0078 as the high-pass, so num/den is just as badly conditioned here.
+[zB,pB,kB]    = butter(filtOrder,wpB,'bandpass');
+[sos_bp,g_bp] = zp2sos(zB,pB,kB);
 figure;
-freqz(b_bp,a_bp,500,Fs);
+freqz(sos_bp, 512, Fs);
 title('Frequency Response of the Band Pass Butterworth Filter');
 pa_savefig_png(figDir, 2, 4, 'band pass response');
 
 %% 2.5 Apply the chain in the manual's order
 % filtfilt is used instead of filter so the filters add no phase shift. The only
 % delay we want to count is the smoothing in task 05.
-x1 = filtfilt(b_hp, a_hp, eeg);      % high pass
-x2 = filtfilt(b_nt, a_nt, x1);       % notch
-x3 = filtfilt(b_bp, a_bp, x2);       % band pass
+x1 = filtfilt(sos_hp, g_hp, eeg);    % high pass
+x2 = filtfilt(sos_nt, g_nt, x1);     % notch
+x3 = filtfilt(sos_bp, g_bp, x2);     % band pass
 cln = x3;
+
+% Nothing below should run on a signal that has gone non-finite.
+if ~all(isfinite(cln))
+    error(['The filter chain produced non-finite values. That means one of ' ...
+           'the three filters is numerically unstable at this sampling rate ' ...
+           '(Fs = %g Hz). Check the orders in sections 2.2 to 2.4.'], Fs);
+end
 
 figure;
 subplot(2,1,1); plot(t,cln); xlim([0 endt]);
@@ -106,8 +126,11 @@ bn = fieldnames(bands);
 for k = 1:numel(bn)
     bw = bands.(bn{k});
     hi = min(bw(2), 0.95*Fs/2);
-    [bk,ak] = butter(filtOrder, [bw(1) hi]/(Fs/2), 'bandpass');
-    xb = filtfilt(bk, ak, cln);
+    % Second-order sections here too. Delta is 0.5-4 Hz, which is as close to
+    % DC as the high-pass was, so num/den would go singular the same way.
+    [zk,pk,kk]    = butter(filtOrder, [bw(1) hi]/(Fs/2), 'bandpass');
+    [sos_k, g_k]  = zp2sos(zk,pk,kk);
+    xb = filtfilt(sos_k, g_k, cln);
     figure;
     subplot(2,1,1); plot(t,xb); xlim([0 endt]);
     xlabel('Time(s)');
@@ -143,8 +166,8 @@ fprintf('Drift power  %.3g -> %.3g  (%.1f %% removed)\n', powDriftRaw, powDriftC
 p = struct('fHigh',fHigh,'fMains',fMains,'notchBW',notchBW, ...
            'fBandHigh',fBandHigh,'filtOrder',filtOrder);
 F = pa_bsp_filters(Fs, p);
-check = max(abs(F.bp_b(:) - b_bp(:)));
-fprintf('Band pass coefficients from pa_bsp_filters match this script to %.2g\n', check);
+check = max(max(abs(F.sos_bp - sos_bp)));
+fprintf('Band pass sections from pa_bsp_filters match this script to %.2g\n', check);
 
-save(fullfile(outDir,'s02_clean.mat'), 'F', 'p', 'b_hp','a_hp','b_nt','a_nt', ...
-     'b_bp','a_bp','powMainsRaw','powMainsCln','powDriftRaw','powDriftCln');
+save(fullfile(outDir,'s02_clean.mat'), 'F', 'p', 'sos_hp','g_hp','sos_nt','g_nt', ...
+     'sos_bp','g_bp','powMainsRaw','powMainsCln','powDriftRaw','powDriftCln');
