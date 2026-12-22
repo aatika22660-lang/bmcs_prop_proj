@@ -55,7 +55,10 @@ G4 = tf(num4, den4);
 % Plot unit step response
 t = 0:0.1:100;
 figure;
-step(sys, t);
+% step returns the data so the axis labels stay ours. calling step with
+% no outputs draws its own 'Time (seconds)' label and ours lands beside it.
+[y4, t4] = step(sys, t);
+plot(t4, y4);
 grid on;
 xlabel('time (minutes)');
 ylabel('effect-site concentration (ug/mL)');
@@ -134,8 +137,10 @@ wn
 zeta
 
 figure;
-step(Gp, 30); hold on;
-step(M, 30);
+[y1, t1] = step(Gp, 30);
+[y2, t2] = step(M, 30);
+plot(t1, y1); hold on;
+plot(t2, y2);
 grid on;
 xlabel('time (minutes)');
 ylabel('depth index change');
