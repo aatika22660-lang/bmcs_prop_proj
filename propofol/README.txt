@@ -21,29 +21,6 @@ HOW TO RUN
 
 3. Every number you might want to change lives in params_propofol.m. Nothing else.
 
-SPLITTING THE WORK BETWEEN TWO PEOPLE
-
-  task06 is the only place the two halves meet. It needs exactly two things
-  from the signal side: a downloaded recording to fit the concentration-to-depth
-  curve on (task01), and the measurement delay tau_bsp (task05). Nothing else
-  in task06, and nothing at all in task07, depends on tasks 01 to 05.
-
-  So one person can run tasks 01 to 05 while another runs 06 and 07, like this:
-
-    person A:  task01 -> task02 -> task03 -> task04 -> task05
-    person B:  run make_stubs_propofol.m once, then task06 -> task07
-
-  make_stubs_propofol.m writes placeholder s01_cases.mat and s05_index.mat so task06 has
-  something to load. task06 and task07 both print a loud STUBBED RUN banner
-  while those placeholders are in place.
-
-  When person A finishes, copy their out/s01_cases.mat and out/s05_index.mat
-  over person B's placeholders, re-run task06 and task07, and the banner stops.
-  Only then are the gains real. Nothing from a stubbed run goes in the report.
-
-  Both people should work from the same params_propofol.m. If it has to change, one
-  person owns it and the other takes their copy, otherwise the two halves get
-  tuned against different numbers and the results will not line up.
 
 FOLDERS
 
