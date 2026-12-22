@@ -43,14 +43,14 @@ bands = struct( ...
     'gamma', [30  45]);
 entropyBand = [0.8 32];  % band the spectral entropy is taken over
 indexFeature = 'all';    % feature the 0-100 index is built from.
-                         % 'SEF95' or 'spectral entropy' - task03 prints the
-                         % correlation of each against the monitor, so this is
-                         % a measured choice, not a preference.
+                         % 'SEF95', 'spectral entropy', or 'all' to fit every
+                         % feature at once. task03 prints the correlation of
+                         % each, so this is a measured choice, not a preference.
 sefFrac     = 0.95;      % spectral edge frequency, 95 % of power below it
 
 %% 0.5 depth classes, cut on the recorded reference index
 classEdges = [0 40 60 85 100.1];
-classNames = {'too deep', 'surgical', 'sedated', 'awake'};
+classNames = {'deep', 'adequate', 'light', 'awake'};
 
 %% 0.6 what counts as a usable epoch
 sqiMin = 50;    % signal quality index below this = artefact
