@@ -94,12 +94,14 @@ title('root locus of the reduced plant');
 pa_savefig_png(figDir, 7, 2, 'root locus');
 
 figure;
-step(M, 40); hold on;
+[y0, t0] = step(M, 40);
+plot(t0, y0); hold on;
 labels = {'uncompensated (M)'};
 for i = 1:numel(ctrl)
     Gc = pid(ctrl(i).kp, ctrl(i).ki, ctrl(i).kd, 0);
     Mc = feedback(Gc*Gpd, H);
-    step(Mc, 40); hold on;
+    [yc, tc] = step(Mc, 40);
+    plot(tc, yc); hold on;
     labels{end+1} = sprintf('%s: kp = %.2f, ki = %.3f, kd = %.2f', ...
                             ctrl(i).name, ctrl(i).kp, ctrl(i).ki, ctrl(i).kd);
 end
