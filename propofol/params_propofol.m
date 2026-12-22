@@ -42,7 +42,7 @@ bands = struct( ...
     'beta',  [13  30], ...
     'gamma', [30  45]);
 entropyBand = [0.8 32];  % band the spectral entropy is taken over
-indexFeature = 'SEF95';  % feature the 0-100 index is built from.
+indexFeature = 'all';    % feature the 0-100 index is built from.
                          % 'SEF95' or 'spectral entropy' - task03 prints the
                          % correlation of each against the monitor, so this is
                          % a measured choice, not a preference.
