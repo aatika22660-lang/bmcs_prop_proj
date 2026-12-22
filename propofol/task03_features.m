@@ -16,7 +16,8 @@ params_propofol;
 S1 = load(fullfile(outDir,'s01_cases.mat'));  pick = S1.pick;
 S2 = load(fullfile(outDir,'s02_clean.mat'));  pfilt = S2.p;
 
-X = []; y = []; good = []; caseOf = []; tOf = []; bisOf = [];
+X = []; y = []; caseOf = []; tOf = []; bisOf = [];
+good = false(0,1);      % must start logical, see the note at 3.5
 featNames = {};
 
 for ci = 1:numel(pick)
@@ -81,6 +82,14 @@ for ci = 1:numel(pick)
 end
 
 %% 3.5 Assigning Labels
+% good has to be a logical mask, because everything below indexes with it.
+% Starting it as [] would make it double - [] is a double, and appending
+% logicals to a double gives a double - so it would hold 1s and 0s instead of
+% true and false, and X(good,:) would fail with "array indices must be positive
+% integers". It is forced here as well as initialised above, so that stays true
+% however the loop above is edited.
+good = logical(good);
+
 % featNames comes back from pa_feat_extract, so the list below is written out only
 % to show what the columns are, in the order they sit in X.
 featlabels = featNames
