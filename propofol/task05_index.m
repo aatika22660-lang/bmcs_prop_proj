@@ -6,29 +6,33 @@ clc; clear all; close all;
 params_propofol;
 load(fullfile(outDir,'s03_features.mat'));
 
-ent  = X(:, strcmp(featNames, indexFeature));
 fprintf('building the index from: %s\n', indexFeature);
 m    = good & ~isnan(bisOf);
 
 %% 5.1 CALIBRATE ENTROPY ONTO THE CLINICAL SCALE
-nDeep  = sum(m & bisOf < 40);
-nLight = sum(m & bisOf > 75);
-fprintf('Anchor epochs: %d deep (index < 40), %d light (index > 75)\n', nDeep, nLight);
-Hlo = prctile(ent(m & bisOf < 40), 50);     % deep
-Hhi = prctile(ent(m & bisOf > 75), 50);     % light
-spread = prctile(ent(m),95) - prctile(ent(m),5);
-if isnan(Hlo) || isnan(Hhi) || Hhi <= Hlo || (Hhi - Hlo) < 0.2*spread
-    % the two anchors sit almost on top of each other, so this feature barely
-    % separates deep from light. calibrating on them would stretch the gap
-    % between two nearly equal numbers across the whole 0-100 scale and turn
-    % noise into swings. fall back to the spread of the data instead.
-    fprintf('anchors %.4f and %.4f are too close (spread %.4f)\n', Hlo, Hhi, spread);
-    Hlo = prctile(ent(m), 5); Hhi = prctile(ent(m), 95);
-    disp('calibrating on percentiles instead.')
+% the least squares fit of the feature onto the monitor's own scale. fitting
+% is what keeps the index on the right scale: a two point calibration has to
+% guess what the two points mean, and guessing wrong shifts everything.
+if strcmpi(indexFeature, 'all')
+    % every feature at once, which is what task04 showed carries the
+    % information. the trailing column of ones is the intercept.
+    % log alpha/beta is dropped because it is exactly log alpha minus log
+    % beta, so keeping all three makes the fit rank deficient. it carries
+    % nothing the other two do not, which is also why the task04 ablation
+    % showed removing it changed the accuracy by 0.0 points.
+    calCols = ~strcmp(featNames, 'log alpha/beta');
+    A = [X(:,calCols), ones(size(X,1),1)];
+    cal = A(m,:) \ bisOf(m);
+    idxRaw = A * cal;
+    fprintf('calibration: least squares on %d features\n', sum(calCols));
+else
+    calCols = strcmp(featNames, indexFeature);
+    ent = X(:, calCols);
+    cal = polyfit(ent(m), bisOf(m), 1)
+    idxRaw = polyval(cal, ent);
+    fprintf('calibration: index = %.4f * %s %+.4f\n', cal(1), indexFeature, cal(2));
 end
-idxRaw = 100*(ent - Hlo)/(Hhi - Hlo);
 idxRaw = min(100, max(0, idxRaw));
-fprintf('Calibration: entropy %.3f -> index 0,  entropy %.3f -> index 100\n', Hlo, Hhi);
 
 %% 5.2 SMOOTH, ONE CASE AT a TIME
 idxSm = idxRaw;
@@ -54,7 +58,7 @@ tau_smooth = tauSamples * epochSec / 60;
 tau_win    = (featWinSec/2) / 60;
 tau_bsp    = tau_smooth + tau_win;        % minutes
 fprintf('Smoothing %d epochs = %.3f min, %g s window = %.3f min, total %.3f min\n', ...
-        smoothN, tau_smooth, featWinSec, tau_win, tau_bsp);
+    smoothN, tau_smooth, featWinSec, tau_win, tau_bsp);
 
 %% 5.4 AGREEMENT WITH THE MONITOR
 r    = corr(idxSm(m), bisOf(m));
@@ -79,5 +83,5 @@ legend('monitor','ours, raw','ours, smoothed','Location','best');
 title('one case through the whole operation');
 pa_savefig_png(figDir, 5, 1, 'index against monitor');
 
-save(fullfile(outDir,'s05_index.mat'), 'Hlo','Hhi','smoothN','tau_bsp', ...
-     'r','rmse','bias','idxSm','idxRaw');
+save(fullfile(outDir,'s05_index.mat'), 'cal','calCols','indexFeature','smoothN','tau_bsp', ...
+    'r','rmse','bias','idxSm','idxRaw');
