@@ -100,7 +100,7 @@ xlabel('frequency(Hz)');
 ylabel('magnitude (dB)');
 title('frequency response of the three filters');
 legend('high pass 0.5 Hz', sprintf('notch %d Hz', fMains), ...
-       sprintf('Band pass %.1f-%.0f Hz', fHigh, fBandHigh), 'Location', 'best');
+       sprintf('band pass %.1f-%.0f Hz', fHigh, fBandHigh), 'Location', 'best');
 subplot(2,1,2);
 plot(fr, unwrap(angle(Hh))*180/pi, 'b'); hold on;
 plot(fr, unwrap(angle(Hn))*180/pi, 'r');
